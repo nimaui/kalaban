@@ -1,0 +1,11 @@
+node_modules
+dist
+dev-dist
+*.log
+.DS_Store
+.claude
+
+# داده و ابزارهای خصوصی؛ هرگز منتشر نمی‌شوند (اطلاعات واقعی مشتری، مبلغ‌ها، شماره کارت، امضا)
+private/
+public/seed.json
+public/brand/
