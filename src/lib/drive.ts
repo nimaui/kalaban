@@ -5,7 +5,9 @@
  */
 import { GOOGLE_CLIENT_ID } from './config'
 
-const SCOPE = 'https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/userinfo.email'
+const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata'
+const SCOPE = `${DRIVE_SCOPE} https://www.googleapis.com/auth/userinfo.email`
+const NEED_DRIVE = 'دسترسی به Google Drive داده نشد. در پنجره‌ی گوگل باید گزینه‌ی «See, create, and delete its own configuration data in your Google Drive» را تیک بزنید، بعد Continue.'
 const API = 'https://www.googleapis.com/drive/v3'
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files'
 const KEEP = 20 // حداکثر تعداد نسخه‌ها؛ قدیمی‌ترها پاک می‌شوند
@@ -21,6 +23,7 @@ declare global {
   interface Window { google?: { accounts: { oauth2: {
     initTokenClient(c: { client_id: string; scope: string; callback: (r: any) => void; error_callback?: (e: any) => void; prompt?: string }): { requestAccessToken(o?: { prompt?: string; hint?: string }): void }
     revoke(token: string, done?: () => void): void
+    hasGrantedAllScopes?(r: unknown, ...scopes: string[]): boolean
   } } } }
 }
 
@@ -54,6 +57,12 @@ async function token(interactive: boolean, force = false): Promise<string> {
       client_id: GOOGLE_CLIENT_ID, scope: SCOPE,
       callback: async (r) => {
         if (r.error || !r.access_token) return rej(new Error(r.error_description || r.error || 'ورود لغو شد'))
+        // کاربر ممکن است در پنجره‌ی گوگل فقط ایمیل را تأیید کرده و تیک Drive را نزده باشد
+        const g = window.google!.accounts.oauth2
+        if (g.hasGrantedAllScopes && !g.hasGrantedAllScopes(r, DRIVE_SCOPE)) {
+          try { g.revoke(r.access_token) } catch { /* ignore */ }
+          save(null); return rej(new Error(NEED_DRIVE))
+        }
         let email = s?.email ?? ''
         try { const u = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: `Bearer ${r.access_token}` } }); email = (await u.json()).email || email } catch { /* ایمیل اختیاری است */ }
         save({ token: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000, email })
@@ -70,7 +79,12 @@ async function call(path: string, init: RequestInit = {}, base = API, retry = tr
   const t = await token(true)
   const res = await fetch(base + path, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${t}` } })
   if (res.status === 401 && retry) { save(load() && { ...load()!, exp: 0 }); await token(true, true); return call(path, init, base, false) }
-  if (!res.ok) throw new Error(res.status === 403 ? 'دسترسی به Google Drive داده نشده یا سهمیه پر است' : `خطای Google Drive (${res.status})`)
+  if (res.status === 403) {
+    const body = await res.clone().text().catch(() => '')
+    if (/SCOPE_INSUFFICIENT|insufficientPermissions/.test(body)) { save(null); throw new Error(NEED_DRIVE) }
+    throw new Error('سهمیه‌ی Google Drive پر است یا دسترسی مجاز نیست')
+  }
+  if (!res.ok) throw new Error(`خطای Google Drive (${res.status})`)
   return res
 }
 

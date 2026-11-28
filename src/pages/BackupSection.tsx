@@ -27,7 +27,8 @@ export function BackupSection() {
 
   const run = useCallback(async (key: string, fn: () => Promise<void>) => {
     setBusy(key)
-    try { await fn() } catch (e) { toast.error((e as Error).message || 'ناموفق بود') }
+    try { await fn() } catch (e) { toast.error((e as Error).message || 'ناموفق بود', { duration: 7000 }) }
+    setConnected(driveConnected()); setEmail(driveEmail()) // اگر دسترسی ناقص بود، حالت «متصل» برداشته شود
     setBusy('')
   }, [])
 
