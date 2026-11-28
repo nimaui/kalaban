@@ -40,7 +40,7 @@ export function PaymentsPage() {
             <Row key={p.id} onClick={() => nav(`/payments/${p.id}`)}>
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{state.customers.find((c) => c.id === p.customerId)?.name ?? '—'}</p>
-                <p className="text-xs text-muted-foreground">{p.direction === 'receive' ? 'دریافت' : 'پرداخت'} · {METHOD_LABEL[p.method]} · {fdate(p.date)}</p>
+                <p className="text-xs text-muted-foreground">{p.direction === 'receive' ? 'دریافت' : 'پرداخت'} · {METHOD_LABEL[p.method]} · {fdate(p.date)}{p.method === 'cheque' && p.dueDate ? ` · سررسید ${fdate(p.dueDate)}` : ''}</p>
               </div>
               <b className={`text-[13px] tabular-nums ${p.direction === 'receive' ? 'text-emerald-600' : 'text-red-600'}`}>{p.direction === 'receive' ? '+' : '−'}{money(p.amount)}</b>
             </Row>
@@ -69,7 +69,7 @@ export function PaymentForm() {
   async function save() {
     if (!c) return toast.error('طرف حساب را انتخاب کنید')
     if (p.amount <= 0) return toast.error('مبلغ را وارد کنید')
-    await put('payments', { ...p, dueDate: p.method === 'cheque' ? p.dueDate ?? p.date : null }); toast.success('ثبت شد'); nav(-1)
+    await put('payments', { ...p, registeredAt: p.registeredAt ?? Date.now(), dueDate: p.method === 'cheque' ? p.dueDate ?? p.date : null }); toast.success('ثبت شد'); nav(-1)
   }
   async function del() { await remove('payments', p.id); toast('حذف شد'); nav(-1) }
   return (
@@ -87,7 +87,8 @@ export function PaymentForm() {
             {(Object.keys(METHOD_LABEL) as PayMethod[]).map((m) => <Chip key={m} active={p.method === m} onClick={() => set('method', m)}>{METHOD_LABEL[m]}</Chip>)}
           </div>
         </Field>
-        <Field label="تاریخ"><JalaliDate value={p.date} onChange={(d) => set('date', d)} /></Field>
+        <Field label="تاریخ پرداخت (در صورتحساب مشتری می‌آید)"><JalaliDate value={p.date} onChange={(d) => set('date', d)} /></Field>
+        <Field label="تاریخ ثبت"><JalaliDate value={p.registeredAt ?? p.date} onChange={(d) => set('registeredAt', d)} /></Field>
         {p.method === 'cheque' && <>
           <Field label="شماره چک"><Input className="h-10 rounded-xl" dir="ltr" value={p.chequeNo} onChange={(e) => set('chequeNo', e.target.value)} /></Field>
           <Field label="سررسید"><JalaliDate value={p.dueDate ?? p.date} onChange={(d) => set('dueDate', d)} /></Field>

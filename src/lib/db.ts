@@ -31,7 +31,7 @@ export interface Order {
 export interface Payment {
   id: string; customerId: string; orderId: string; direction: 'receive' | 'pay'
   method: PayMethod; amount: number; date: number; dueDate: number | null
-  chequeNo: string; note: string
+  chequeNo: string; note: string; registeredAt?: number
 }
 export interface Movement {
   id: string; productId: string; warehouseId: string; qty: number
