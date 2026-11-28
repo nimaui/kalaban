@@ -29,6 +29,8 @@
 3. **Credentials ← Create credentials ← OAuth client ID ← Web application**. در **Authorized JavaScript origins** مقدار `https://<username>.github.io` را بگذارید.
 4. شناسه را در `src/lib/config.ts` بگذارید (یا هنگام build با `VITE_GOOGLE_CLIENT_ID`).
 
+> تا وقتی برنامه در حالت **Testing** است فقط حساب‌های ثبت‌شده در Test users می‌توانند وصل شوند و گوگل صفحه‌ی «hasn't verified this app» نشان می‌دهد (Continue). در پنجره‌ی گوگل حتماً **تیک دسترسی به Drive** را هم بزنید؛ برنامه اگر نزده باشید اتصال را رد می‌کند و توضیح می‌دهد.
+
 ## توسعه
 ```bash
 npm install
