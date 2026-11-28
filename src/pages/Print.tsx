@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom'
 import { Empty, Page } from '@/components/ui-kit'
 import { PaperPage } from '@/components/Paper'
 import { Chip } from './Products'
-import { INVOICE_TYPES, isStockType, itemQty, itemTotal, orderTotals, stockOf, TYPE_LABEL, useDb } from '@/lib/db'
+import { INVOICE_TYPES, isEffective, isStockType, itemQty, itemTotal, orderTotals, stockOf, TYPE_LABEL, useDb } from '@/lib/db'
 import { invoiceBalances, statement } from '@/lib/accounting'
 import { fdate, fromJ, money, num, toJ } from '@/lib/format'
 import { numberToWords } from '@/lib/words'
@@ -11,7 +11,7 @@ import { numberToWords } from '@/lib/words'
 const BAR = 'bg-[#4a4a4a] px-2 py-1 font-semibold text-white'
 const CELL = 'border border-[#ddd] px-2 py-1'
 const balanceWords = (b: number, name: string, cur: string) =>
-  Math.round(b) === 0 ? 'تسویه' : `${money(Math.abs(b))} ${cur} (${b > 0 ? 'طلبکار از' : 'بدهکار به'} ${name})`
+  Math.round(b) === 0 ? `۰ ${cur}` : `${money(Math.abs(b))} ${cur} (${b > 0 ? 'طلبکار از' : 'بدهکار به'} ${name})`
 
 /* ───────────────── فاکتور ───────────────── */
 export function InvoicePrint() {
@@ -35,6 +35,10 @@ export function InvoicePrint() {
 
   const showBalance = !!c && INVOICE_TYPES.includes(o.type)
   const { prev, thisBal } = showBalance ? invoiceBalances(s, o) : { prev: 0, thisBal: 0 }
+  const linkedPays = s.payments.filter((p) => p.orderId === o.id).sort((a, b) => a.date - b.date)
+  const paidLinked = linkedPays.reduce((a, p) => a + (o.type === 'sale' || o.type === 'purchase_return' ? (p.direction === 'receive' ? p.amount : -p.amount) : (p.direction === 'pay' ? p.amount : -p.amount)), 0)
+  const settled = isEffective(o.status) && showBalance && t.total > 0 && paidLinked >= t.total
+  const PAYTYPE = { cash: 'نقدی', card: 'کارت', transfer: 'انتقال بانکی', cheque: 'چک' } as const
 
   const Block = ({ head, who, extraLabel }: { head: string; who: typeof seller; extraLabel: string }) => (
     <div className="mb-1.5">
@@ -48,8 +52,11 @@ export function InvoicePrint() {
     <PaperPage title="چاپ فاکتور" fileName={`${TYPE_LABEL[o.type]}-${o.number}`}>
       <div className="mb-3 grid grid-cols-[1fr_2fr_1fr] items-center">
         <div>{st.logo && <img src={st.logo} alt="" className="max-h-16 max-w-[7rem] object-contain" />}</div>
-        <div className="text-center"><h2 className="text-[20px] font-semibold">{title}</h2></div>
-        <div className="space-y-0.5 text-left"><div>شماره فاکتور: <b>{num(o.number)}</b></div><div>تاریخ: <b>{fdate(o.date)}</b></div></div>
+        <div className="text-center">
+          <h2 className="text-[20px] font-semibold">{title}</h2>
+          <div className="mt-1 flex justify-center gap-6 text-[#444]"><span>شماره فاکتور: <b>{num(o.number)}</b></span><span>تاریخ: <b>{fdate(o.date)}</b></span></div>
+        </div>
+        <div />
       </div>
       <Block head="اطلاعات فروشنده:" who={seller} extraLabel={isBuy ? 'آدرس:' : 'ویزیتور:'} />
       <Block head="اطلاعات خریدار:" who={buyer} extraLabel={isBuy ? 'ویزیتور:' : 'آدرس:'} />
@@ -72,8 +79,12 @@ export function InvoicePrint() {
         <span>جمع کل بدون تخفیف: {money(gross)} {cur}</span><span>جمع تخفیف‌ها: {money(lineDisc)} {cur}</span>
       </div>
 
-      <div className="mb-1.5 grid grid-cols-[42%_1fr] border border-[#ddd]">
-        <div className="bg-[#f6f6f6]">
+      <div className="mb-1.5 grid grid-cols-[1fr_42%] border border-[#ddd]">
+        <div className="grid grid-cols-2 text-center" style={{ minHeight: 96 }}>
+          <div className="p-1.5"><div className="text-[#555]">امضاء فروشنده</div>{!isBuy && st.signature && <img src={st.signature} alt="" className="mx-auto mt-1 max-h-14 object-contain" />}</div>
+          <div className="p-1.5"><div className="text-[#555]">امضاء خریدار</div>{isBuy && st.signature && <img src={st.signature} alt="" className="mx-auto mt-1 max-h-14 object-contain" />}</div>
+        </div>
+        <div className="border-r border-[#ddd] bg-[#f6f6f6]">
           <Row k="جمع کل:" v={`${money(t.sub)} ${cur}`} bold />
           {t.tax > 0 && <Row k="مالیات:" v={`${money(t.tax)} ${cur}`} />}
           {t.extras > 0 && <Row k="اضافات:" v={`${money(t.extras)} ${cur}`} />}
@@ -81,18 +92,29 @@ export function InvoicePrint() {
           <Row k="تخفیف فاکتور:" v={`${money(t.discount)} ${cur}`} />
           <Row k="قابل پرداخت:" v={`${money(t.total)} ${cur}`} bold />
         </div>
-        <div className="grid grid-cols-2 border-r border-[#ddd] text-center" style={{ minHeight: 96 }}>
-          <div className="p-1.5"><div className="text-[#555]">امضاء فروشنده</div>{!isBuy && st.signature && <img src={st.signature} alt="" className="mx-auto mt-1 max-h-14 object-contain" />}</div>
-          <div className="p-1.5"><div className="text-[#555]">امضاء خریدار</div>{isBuy && st.signature && <img src={st.signature} alt="" className="mx-auto mt-1 max-h-14 object-contain" />}</div>
-        </div>
       </div>
+      {settled && <div className="mb-1.5" style={{ textAlign: 'left' }}><span className="inline-block rounded-md border-2 border-[#222] px-3 py-1 font-semibold">فاکتور تسویه شده</span></div>}
       <div className={`${CELL} mb-1.5 bg-[#f6f6f6] font-semibold`}>مبلغ به حروف: {numberToWords(t.total)} {cur}</div>
 
       {showBalance && (
-        <div className="mb-1.5 border border-[#ddd]">
-          <BalRow k="مانده قبلی مشتری:" v={balanceWords(prev, c!.name, cur)} shade />
-          <BalRow k="مانده این فاکتور:" v={balanceWords(thisBal, c!.name, cur)} />
-          <BalRow k="مانده قبلی مشتری با احتساب این فاکتور:" v={balanceWords(prev + thisBal, c!.name, cur)} shade dark />
+        <div className={`mb-1.5 grid gap-2 ${linkedPays.length ? 'grid-cols-[40%_1fr]' : 'grid-cols-1'}`}>
+          {linkedPays.length > 0 && (
+            <div>
+              <div className="mb-1 text-[#555]">پرداخت‌های این سند:</div>
+              <table className="w-full border-collapse text-center">
+                <thead><tr className="bg-[#f0f0f0]"><th className={CELL}>تاریخ پرداخت</th><th className={CELL}>نوع</th><th className={CELL}>مبلغ</th></tr></thead>
+                <tbody>
+                  {linkedPays.map((p) => <tr key={p.id}><td className={CELL}>{fdate(p.date)}</td><td className={CELL}>{p.direction === 'receive' ? 'دریافت' : 'پرداخت'} {PAYTYPE[p.method]}</td><td className={CELL}>{money(p.amount)} {cur}</td></tr>)}
+                  <tr className="font-semibold"><td className={CELL} colSpan={2}>جمع:</td><td className={CELL}>{money(linkedPays.reduce((a, p) => a + p.amount, 0))} {cur}</td></tr>
+                </tbody>
+              </table>
+            </div>
+          )}
+          <div className="border border-[#ddd]" style={{ alignSelf: 'start' }}>
+            <BalRow k="مانده قبلی مشتری:" v={balanceWords(prev, c!.name, cur)} shade />
+            <BalRow k="مانده این فاکتور:" v={balanceWords(thisBal, c!.name, cur)} />
+            <BalRow k="مانده قبلی مشتری با احتساب این فاکتور:" v={balanceWords(prev + thisBal, c!.name, cur)} shade dark />
+          </div>
         </div>
       )}
       {!isBuy && (st.cardNo || st.sheba) && (
@@ -110,7 +132,7 @@ const Row = ({ k, v, bold }: { k: string; v: string; bold?: boolean }) => (
   <div className={`flex justify-between border-b border-[#e4e4e4] px-2 py-1.5 last:border-0 ${bold ? 'font-semibold' : ''}`}><span>{k}</span><span>{v}</span></div>
 )
 const BalRow = ({ k, v, shade, dark }: { k: string; v: string; shade?: boolean; dark?: boolean }) => (
-  <div className={`grid grid-cols-[16rem_1fr] px-2 py-1.5 ${dark ? 'bg-[#cfcfcf] font-semibold' : shade ? 'bg-[#ededed]' : ''}`}><span className={dark ? '' : 'text-[#555]'}>{k}</span><span>{v}</span></div>
+  <div className={`grid grid-cols-[9.5rem_1fr] px-2 py-1.5 ${dark ? 'bg-[#cfcfcf] font-semibold' : shade ? 'bg-[#ededed]' : ''}`}><span className={dark ? '' : 'text-[#555]'}>{k}</span><span>{v}</span></div>
 )
 
 /* ───────────────── صورتحساب مشتری ───────────────── */

@@ -1,4 +1,4 @@
-import { INVOICE_TYPES, isEffective, METHOD_LABEL, orderTotals, TYPE_LABEL, type Order, type State } from './db'
+import { balanceOf, INVOICE_TYPES, isEffective, METHOD_LABEL, orderTotals, TYPE_LABEL, type Order, type State } from './db'
 
 /** علامت اثر فاکتور روی مانده‌ی مشتری: فروش و مرجوعی خرید + ، خرید و مرجوعی فروش − */
 export const orderSign = (t: Order['type']) => (t === 'sale' || t === 'purchase_return' ? 1 : -1)
@@ -17,12 +17,18 @@ export function balanceBefore(s: State, customerId: string, cut: number, skipOrd
   return b
 }
 
-/** سه مانده‌ی پایین فاکتور: قبلی، این فاکتور، و جمع */
+/**
+ * سه مانده‌ی پایین فاکتور، دقیقاً مثل اپ اصلی:
+ * «مانده این فاکتور» = مبلغ فاکتور منهای پرداخت‌های وصل‌شده به همین فاکتور؛
+ * «با احتساب این فاکتور» = مانده‌ی فعلی مشتری؛ و «مانده قبلی» = مانده‌ی فعلی منهای مانده‌ی این فاکتور.
+ * (یعنی بر اساس تاریخ فاکتور نیست، بر اساس وضعیت فعلی حساب مشتری است.)
+ */
 export function invoiceBalances(s: State, o: Order) {
-  const prev = o.customerId ? balanceBefore(s, o.customerId, o.date, o.id) : 0
   const linked = s.payments.filter((p) => p.orderId === o.id).reduce((a, p) => a + (p.direction === 'receive' ? -p.amount : p.amount), 0)
   const thisBal = orderSign(o.type) * orderTotals(o).total + linked
-  return { prev, thisBal, after: prev + thisBal }
+  const current = o.customerId ? balanceOf(s, o.customerId) : 0
+  if (isEffective(o.status)) return { prev: current - thisBal, thisBal, after: current }
+  return { prev: current, thisBal, after: current + thisBal } // پیش‌نویس/پیش‌فاکتور هنوز روی حساب اثر ندارد
 }
 
 export interface StatementRow { date: number; desc: string; no: string; debit: number; credit: number; note: string }
