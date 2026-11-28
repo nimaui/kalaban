@@ -89,7 +89,7 @@ export default function App() {
         </Routes>
       </main>
       <TabBar />
-      <Toaster position="top-center" dir="rtl" />
+      <Toaster position="bottom-center" offset={104} mobileOffset={104} duration={2600} dir="rtl" />
     </HashRouter>
   )
 }
