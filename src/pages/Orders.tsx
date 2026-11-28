@@ -140,7 +140,7 @@ export function OrderForm() {
     }
     const number = isStockType(o.type) ? 0 : o.number > 0 ? o.number : nextOrderNumber()
     if (!isStockType(o.type)) commitNumber(number)
-    let toSave = { ...o, status: st, number, code: existing?.code || o.code || nextOrderCode() }
+    let toSave = { ...o, status: st, number, code: existing?.code || o.code || nextOrderCode(), estimated: false }
     if (o.type === 'audit' && !existing) toSave = { ...toSave, items: o.items.map((it) => ({ ...it, qty: it.qty - stockOf(state, it.productId) })) }
     await put('orders', toSave)
     toast.success('فاکتور ثبت شد')
@@ -285,6 +285,7 @@ export function OrderDetail() {
     <Page title={`${TYPE_LABEL[o.type]} ${isStockType(o.type) ? o.code ?? '' : num(o.number)}`} back="/orders" sub={`${fdateLong(o.date)}${o.code && !isStockType(o.type) ? ' · ' + o.code : ''}`}
       actions={<><Button variant="ghost" size="sm" onClick={() => nav(`/orders/${o.id}/edit`)}>ویرایش</Button><Button variant="ghost" size="icon" onClick={del} aria-label="حذف"><Trash2 className="size-4 text-red-500" /></Button></>}>
       <div className="print:text-black">
+        {o.estimated && <p className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-xs leading-6 text-amber-700 print:hidden">تعداد اقلام این فاکتور دقیق است و جمع کل هم درست است، ولی تقسیم قیمت بین ردیف‌ها تخمینی است. با ویرایش فاکتور قیمت هر ردیف را اصلاح کنید؛ پس از اصلاح این پیام برداشته می‌شود.</p>}
         {!isStockType(o.type) && <Row onClick={c ? () => nav(`/customers/${c.id}`) : undefined} className="mb-4">
           <span className="text-muted-foreground">طرف حساب</span><b className="mr-auto">{c?.name ?? 'متفرقه'}</b>
         </Row>}

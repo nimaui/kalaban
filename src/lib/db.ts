@@ -27,6 +27,8 @@ export interface Order {
   id: string; number: number; code?: string; type: OrderType; status: OrderStatus; customerId: string
   date: number; items: OrderItem[]; extras: Adjustment[]; deductions: Adjustment[]
   discount: number; taxRate: number; note: string; createdAt: number
+  /** مقدار اقلام دقیق است ولی تقسیم قیمت بین ردیف‌ها تخمینی است (جمع فاکتور دقیق است) */
+  estimated?: boolean
 }
 export interface Payment {
   id: string; customerId: string; orderId: string; direction: 'receive' | 'pay'
